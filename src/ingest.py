@@ -1,5 +1,12 @@
 from pathlib import Path
 from pypdf import PdfReader
+import chromadb
+from sentence_transformers import SentenceTransformer
+
+EMBEDDING_MODEL = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
+DB_DIR = "chroma_db"
+COLLECTION_NAME = "documents"
+
 
 DOCS_DIR = Path("docs")
 
@@ -44,9 +51,29 @@ def create_chunks(pages):
 
 
 
-if __name__ == '__main__':
+def store_chunks(chunks):
+    model = SentenceTransformer(EMBEDDING_MODEL)
+    texts = [chunks["text"] for chunks in chunks]
+    embeddings = model.encode(texts, show_progress_bar=True).tolist()
+    
+    client = chromadb.PersistentClient(path=DB_DIR)
+    collection = client.get_or_create_collection(
+        name=COLLECTION_NAME,
+        metadata={"hnsw:space": "cosine"}
+    )
+    collection.upsert(
+        id=[chunk["id"] for chunk in chunks],
+        document=texts,
+        embeddings=embeddings,
+        metadatas=[{"source": chunk["source"], "page": chunk["page"]} for chunk in chunks],
+    )
+    return collection.count()
+
+
+if __name__ == "__main__":
     pages = read_pdfs(DOCS_DIR)
     print(f"{len(pages)} pages read")
     chunks = create_chunks(pages)
     print(f"{len(chunks)} chunks created")
-    print(chunks[31])
+    total = store_chunks(chunks)
+    print(f"{total} chunks stored in the vector database")
