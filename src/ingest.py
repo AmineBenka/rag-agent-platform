@@ -53,7 +53,7 @@ def create_chunks(pages):
 
 def store_chunks(chunks):
     model = SentenceTransformer(EMBEDDING_MODEL)
-    texts = [chunks["text"] for chunks in chunks]
+    texts = [chunk["text"] for chunk in chunks]
     embeddings = model.encode(texts, show_progress_bar=True).tolist()
     
     client = chromadb.PersistentClient(path=DB_DIR)
@@ -62,8 +62,8 @@ def store_chunks(chunks):
         metadata={"hnsw:space": "cosine"}
     )
     collection.upsert(
-        id=[chunk["id"] for chunk in chunks],
-        document=texts,
+        ids=[chunk["id"] for chunk in chunks],
+        documents=texts,
         embeddings=embeddings,
         metadatas=[{"source": chunk["source"], "page": chunk["page"]} for chunk in chunks],
     )
