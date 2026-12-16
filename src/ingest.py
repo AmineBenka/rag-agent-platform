@@ -2,27 +2,53 @@ from pathlib import Path
 from pypdf import PdfReader
 import chromadb
 from sentence_transformers import SentenceTransformer
+import os
 
 EMBEDDING_MODEL = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
 DB_DIR = "chroma_db"
 COLLECTION_NAME = "documents"
+MIN_PAGE_LENGTH = 50
 
 
 DOCS_DIR = Path("docs")
 
 
+def remove_common_header(texts):
+    non_empty = [t for t in texts if t]
+    if len(non_empty) < 2:
+        return texts, ""
+    prefix = os.path.commonprefix(non_empty)
+    prefix = prefix[: prefix.rfind(" ") + 1]  # don't cut a word in half
+    if len(prefix) < 10:
+        return texts, ""
+    cleaned = [t[len(prefix):] if t.startswith(prefix) else t for t in texts]
+    return cleaned, prefix.strip()
 
+
+# def read_pdfs(folder):
+#     pages = []
+#     for path in sorted(folder.glob("*.pdf")):
+#         reader = PdfReader(path)
+#         for page_num, page in enumerate(reader.pages, start=1):
+#             text = page.extract_text() or ""
+#             text = " ".join(text.split())
+#             if text:
+#                 pages.append({"source": path.name, "page": page_num, "text": text})
+#     return pages
+    
+    
 def read_pdfs(folder):
     pages = []
     for path in sorted(folder.glob("*.pdf")):
         reader = PdfReader(path)
-        for page_num, page in enumerate(reader.pages, start=1):
-            text = page.extract_text() or ""
-            text = " ".join(text.split())
-            if text:
-                pages.append({"source": path.name, "page": page_num, "text": text})
+        texts = [" ".join((page.extract_text() or "").split()) for page in reader.pages]
+        texts, header = remove_common_header(texts)
+        if header:
+            print(f"{path.name}: removed header '{header}'")
+        for page_number, text in enumerate(texts, start=1):
+            if len(text) >= MIN_PAGE_LENGTH:
+                pages.append({"source": path.name, "page": page_number, "text": text})
     return pages
-    
     
 def split_text(text, chunk_size=800, overlap=150):
     if overlap >= chunk_size:
